@@ -111,11 +111,20 @@ class QwenCustomVoiceBackend:
                     low_cpu_mem_usage=False,
                 )
             else:
+                # See pytorch_backend: device_map= triggers accelerate's
+                # meta-tensor dispatch, which crashes on newer torch
+                # ("Cannot copy out of meta tensor"). Load fully then
+                # move to the GPU.
                 self.model = Qwen3TTSModel.from_pretrained(
                     model_path,
-                    device_map=self.device,
                     torch_dtype=torch.bfloat16,
+                    low_cpu_mem_usage=False,
                 )
+                # Qwen3TTSModel is a wrapper: the real nn.Module is
+                # `.model`, and `.device` is what it uses to place inputs.
+                # Move both so model weights and inputs share the GPU.
+                self.model.model.to(self.device)
+                self.model.device = torch.device(self.device)
 
         self._current_model_size = model_size
         self.model_size = model_size

@@ -113,12 +113,22 @@ class PyTorchTTSBackend:
                     low_cpu_mem_usage=False,
                 )
             else:
+                # Avoid device_map= here: it routes through accelerate's
+                # dispatch_model(), which calls model.to(device) on weights
+                # still on the meta device. Newer torch forbids that
+                # ("Cannot copy out of meta tensor"). Load fully
+                # (low_cpu_mem_usage=False = no meta init) then move to GPU.
                 self.model = Qwen3TTSModel.from_pretrained(
                     model_path,
                     cache_dir=tts_cache_dir,
-                    device_map=self.device,
                     torch_dtype=torch.bfloat16,
+                    low_cpu_mem_usage=False,
                 )
+                # Qwen3TTSModel is a wrapper: the real nn.Module is
+                # `.model`, and `.device` is what it uses to place inputs.
+                # Move both so model weights and inputs share the GPU.
+                self.model.model.to(self.device)
+                self.model.device = torch.device(self.device)
 
         self._current_model_size = model_size
         self.model_size = model_size
