@@ -1273,6 +1273,14 @@ pub fn run() {
                 let handle_for_hide = app.handle().clone();
                 app.handle().listen("dictate:hide", move |_event| {
                     if let Some(window) = handle_for_hide.get_webview_window(DICTATE_WINDOW_LABEL) {
+                        // On Linux, set_ignore_cursor_events(true) requires a
+                        // realized GDK window; the pill is built with
+                        // visible(false) and never shown at startup, so tao
+                        // unwraps a None gdk::Window and aborts the process
+                        // (tao linux event_loop.rs CursorIgnoreEvents). The
+                        // window is parked off-screen and hidden below anyway,
+                        // so click-through is moot — skip it on Linux.
+                        #[cfg(not(target_os = "linux"))]
                         let _ = window.set_ignore_cursor_events(true);
                         let _ = window.set_position(PhysicalPosition::new(-10_000, -10_000));
                         let _ = window.hide();
